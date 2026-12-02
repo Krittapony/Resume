@@ -52,10 +52,10 @@ const VERT = /* glsl */ `
 // type 1: tree crown                                  uP = (radius, trunk on/off, -, -)
 // type 2: cloud / mist wash
 const PAINT_FRAG = /* glsl */ `
-  uniform float uType, uSeed, uReveal, uOpacity, uFar, uMist;
+  uniform float uType, uSeed, uReveal, uOpacity, uFar, uMist, uTime;
   uniform vec3 uC1, uC2, uC3, uPaper;
   uniform vec2 uSize, uPeak;
-  uniform vec4 uP;
+  uniform vec4 uP, uX;
   varying vec2 vUv; varying float vDepth;
   ${NOISE}
   void main(){
@@ -67,8 +67,9 @@ const PAINT_FRAG = /* glsl */ `
 
     float sd, trunk = 0., a, part = 0., hole = 0.;
     vec2 q = vec2(0.);
-    if (uType < .5) {
+    if (uType < .5 || (uType > 6.5 && uType < 7.5)) {
       // silhouette that tapers at both ends, with a grassy top edge
+      // (type 7 is the same shape, painted later as terraced paddies)
       float env = smoothstep(0., .32, min(uv.x, 1. - uv.x) + w1*.1);
       float top = uP.x + uP.y*(fbm(vec2(uv.x*uP.z, s.y)) - .5)*2. + uP.w*exp(-pow((uv.x - uPeak.x)/uPeak.y, 2.));
       top += (noise(vec2(uv.x*uSize.x*2.5, s.x)) - .5)*.05;
@@ -97,14 +98,88 @@ const PAINT_FRAG = /* glsl */ `
       part = step(body, roof);
       float wx = abs(fract((uv.x - .14)/.72*3.) - .5);
       if (part < .5 && wx < .11 && abs(uv.y - .3) < .08) part = 2.;
-    } else {
+    } else if (uType < 4.5) {
       // arched bridge
       sd = uP.x - uv.y + (noise(vec2(uv.x*uSize.x*2., s.x)) - .5)*.03;
       sd = min(sd, min(uv.x, 1. - uv.x)*.4 + w1*.05);
       float fx = fract(uv.x*uP.y) - .5;
       if (abs(fx) < .32) sd = min(sd, uv.y - uP.z*(.62 + .38*sqrt(max(0., 1. - pow(fx/.32, 2.)))));
+    } else if (uType < 5.5) {
+      // Thai house: raised on posts, leaning walls, steep concave gable with flared eaves
+      float dpost = abs(fract((uv.x - .2)/.2 + .5) - .5) * .2;
+      float postSd = min(.011 - dpost, min(.29 - uv.y, min(uv.x - .18, .82 - uv.x)));
+      float deckSd = min(min(uv.x - .1, .9 - uv.x), min(uv.y - .27, .31 - uv.y));
+      float yb = uv.y - .3;
+      float bodySd = min(min(.3 - yb*.1 - abs(uv.x - .5), yb), .58 - uv.y);
+      float ry = uv.y - .55;
+      float k = clamp(ry/.42, 0., 1.);
+      float rhw = .43*pow(1. - k, 1.35) + .05*smoothstep(.05, 0., ry);
+      float roofSd = min(min(rhw - abs(uv.x - .5), ry + .015*smoothstep(.3, .46, abs(uv.x - .5))), .985 - uv.y);
+      sd = max(max(postSd, deckSd), max(bodySd, roofSd));
+      if (roofSd >= sd - .0001) part = 1.;
+      else if (bodySd < max(postSd, deckSd)) part = 3.;
+      if (part < .5 && abs(abs(uv.x - .5) - .13) < .045 && abs(uv.y - .44) < .065) part = 2.;
+    } else if (uType < 6.5) {
+      // lighthouse: striped tower, gallery, glowing lantern room, cap
+      float y = uv.y, cx = abs(uv.x - .5);
+      float tower = min(min(mix(.15, .09, clamp(y/.74, 0., 1.)) - cx, .74 - y), y);
+      float gallery = min(min(.13 - cx, y - .72), .765 - y);
+      float lantern = min(min(.072 - cx, y - .765), .87 - y);
+      float cy = y - .87;
+      float cap = min(min(.1*(1. - cy/.1) - cx, cy), .975 - y);
+      sd = max(max(tower, gallery), max(lantern, cap));
+      if (cap >= sd - .0001) part = 1.;
+      else if (lantern >= sd - .0001) part = 2.;
+      else if (gallery >= sd - .0001) part = 3.;
+      else if (fract(y*5.2) < .38 && y < .7) part = 4.;
+    } else if (uType < 8.5) {
+      // windmill: tapered tower, domed cap, four turning sails
+      vec2 c = vec2((uv.x - .5) * uSize.x/uSize.y, uv.y);
+      float tower = min(min(mix(.12, .065, clamp(c.y/.55, 0., 1.)) - abs(c.x), .56 - c.y), c.y);
+      float cap = max(.075 - length(vec2(c.x, (c.y - .55)*1.25)), -1.) ;
+      cap = min(cap, c.y - .545);
+      vec2 r = c - vec2(0., .57);
+      float ang = uTime*.45 + uSeed;
+      float blades = -1.;
+      float lat = 0.;
+      for (int i = 0; i < 4; i++) {
+        float aa = ang + float(i)*1.5708;
+        vec2 rr = mat2(cos(aa), -sin(aa), sin(aa), cos(aa)) * r;
+        float spar = min(.006 - abs(rr.x), min(rr.y, .4 - rr.y));
+        float sail = min(min(rr.x - .005, .07 - rr.x), min(rr.y - .08, .39 - rr.y));
+        if (sail > blades && sail > spar) {
+          lat = step(.42, abs(fract(rr.y*11.) - .5)) + step(.4, abs(fract(rr.x*14.) - .5));
+        }
+        blades = max(blades, max(spar, sail));
+      }
+      sd = max(max(tower, cap), blades);
+      if (blades >= sd - .0001 && blades > tower) part = lat > .5 ? 3. : 5.;
+      else if (cap >= sd - .0001) part = 1.;
+      else if (abs(c.x) < .022 && c.y < .1) part = 2.;
+    } else {
+      // garden gate standing open between two posts, picket fence either side
+      float y = uv.y;
+      float posts = max(min(.016 - abs(uv.x - .41), .8 - y), min(.016 - abs(uv.x - .59), .8 - y));
+      float fx = fract(uv.x*26.);
+      float pickTop = .58 + .035*(1. - abs(fx - .5)*2.);
+      float picket = min(.3/26. - abs(fx - .5)/26., pickTop - y);
+      float rails = max(.022 - abs(y - .2), .022 - abs(y - .45));
+      float fence = (uv.x < .4 || uv.x > .6) ? max(picket, rails) : -1.;
+      // the open leaf, foreshortened as it swings toward us from the right post
+      float lx = (uv.x - .6)/.1;
+      float leaf = -1.;
+      if (lx > 0. && lx < 1.) {
+        float lift = lx*.12;
+        float lp = min(.3/70. - abs(fract(uv.x*70.) - .5)/70., .6 + lift - y);
+        float lr = max(.025 - abs(y - .2 - lift*.4), .025 - abs(y - .46 - lift*.8));
+        leaf = min(max(lp, lr), y - lift*.15);
+      }
+      sd = max(max(posts, fence), leaf);
+      if (leaf >= sd - .0001 && leaf > 0.) part = 1.;
     }
-    sd += w2*.035;
+    // torn edges; gentler on thin built things (posts, pickets, sails, towers)
+    float thin = (uType > 4.5 && (uType < 6.5 || uType > 7.5)) ? 1. : 0.;
+    sd += w2 * mix(.035, .007, thin);
 
     if (uType < 1.5 || uType > 2.5) {
       // painted fragments have a rough, flat bottom edge
@@ -146,6 +221,37 @@ const PAINT_FRAG = /* glsl */ `
       if (part > 1.5) col = uC3*.7;
       else if (part > .5) col = mix(uC2, uC2*.8, fbm(vec2(p.x*2., p.y*14.) + s));
       else col = mix(uC1, uC1*.86, smoothstep(.3, .7, t)) * (.92 + st*.14);
+    } else if (uType > 4.5 && uType < 5.5) {
+      // Thai house: teak walls with plank lines, tiled roof, dark posts
+      if (part > 2.5) col = uC3*.95;
+      else if (part > 1.5) col = uC3*.7;
+      else if (part > .5) col = mix(uC2, uC2*.78, fbm(vec2(p.x*3., p.y*16.) + s)) * (.95 + .05*step(.5, fract(uv.y*40.)));
+      else col = mix(uC1, uC1*.85, smoothstep(.3, .7, t)) * (.9 + .1*step(.18, fract(uv.x*34.)));
+    } else if (uType > 5.5 && uType < 6.5) {
+      // lighthouse: whitewash with rust bands, a warm lit lantern
+      vec3 white = mix(uPaper, uC1, .35);
+      if (part > 3.5) col = mix(uC2, uC2*.82, t);
+      else if (part > 2.5) col = uC3*.9;
+      else if (part > 1.5) col = mix(vec3(.99, .86, .6), vec3(1., .95, .8), noise(p*20.));
+      else if (part > .5) col = uC3;
+      else col = white * (.94 + st*.1);
+      col = mix(col, col*.82, smoothstep(.0, .1, uv.x - .5)*.5); // shade the right side
+    } else if (uType > 6.5 && uType < 7.5) {
+      // terraced paddies: wavy contour bands, water catching light at each step
+      float wave = uv.y*uX.x + sin(uv.x*uX.z + s.x)*uX.y + w1*.6;
+      float f = fract(wave);
+      col = mix(col, mix(uC1, uC2, .5), step(.5, fract(floor(wave)*.5))*.35);
+      col = mix(col, uC3*.7, (1. - smoothstep(.0, .09, f))*.85);
+      col = mix(col, uPaper, smoothstep(.09, .13, f)*(1. - smoothstep(.13, .24, f))*.6);
+    } else if (uType > 7.5 && uType < 8.5) {
+      // windmill: limewashed tower, dark cap, timber sails
+      if (part > 4.5) col = mix(uPaper, uC1, .25);
+      else if (part > 2.5) col = uC3*.85;
+      else if (part > 1.5) col = uC3*.6;
+      else if (part > .5) col = uC2;
+      else col = mix(uC1, uC1*.86, t) * (.94 + st*.1);
+    } else if (uType > 8.5) {
+      col = part > .5 ? uC2 : mix(uC1, uC1*.85, t);
     }
     if (trunk > .5 && sd < .0) col = vec3(.36, .33, .29);
 
@@ -187,6 +293,7 @@ const SHADOW_FRAG = /* glsl */ `
 
 // ---------------------------------------------------------------- building blocks
 const islands = []; // { z, layers: [material], label }
+const timed = [];   // every painted material, for animated shapes (windmill sails)
 const mists = [];
 
 function paint(group, o) {
@@ -213,8 +320,11 @@ function paint(group, o) {
       uSize: { value: new THREE.Vector2(w, h) },
       uPeak: { value: new THREE.Vector2(...(o.peak ?? [0.5, 0.2])) },
       uP: { value: new THREE.Vector4(...(o.p ?? [0.6, 0.12, 3, 0])) },
+      uX: { value: new THREE.Vector4(...(o.x4 ?? [0, 0, 0, 0])) }, // terraces: bands, waviness, wave freq
+      uTime: { value: 0 },
     },
   });
+  timed.push(mat);
   const m = new THREE.Mesh(geo, mat);
   m.position.set(o.x, o.y ?? 0, o.z);
   m.rotation.y = o.ry ?? 0;
@@ -271,11 +381,18 @@ const P = {
   sky: ['#a9bccb', '#d3dce2', '#8aa1b6'],
   stone: ['#a9a49a', '#c4beb2', '#8a857c'],
   mist: ['#f4f3f0', '#ffffff', '#e8e7e3'],
+  teak: ['#a3805f', '#b8956f', '#4a3a2e'],
+  chalk: ['#e9e4da', '#f2eee6', '#cfc8bb'],
+  glow: ['#f6d79a', '#fbe7bd', '#f0c27a'],
+  sea: ['#8fa9b8', '#b9cbd3', '#7590a3'],
+  paddy: ['#a9bd6a', '#c8d27e', '#7f9a4c'],
+  paddyGold: ['#c8b25c', '#d9c57a', '#9c8a45'],
+  timber: ['#a8957d', '#bba88f', '#7d6c58'],
 };
 
 // ---------------------------------------------------------------- the journey
 // Each station is one resume section. Camera stops ~18 units before it.
-const STATION_Z = [-20, -70, -120, -170, -220, -270, -320];
+const STATION_Z = [-20, -70, -120, -170, -220, -270, -320, -370];
 
 // 0 · Hero — one old tree on a meadow, soft hills far behind
 island(STATION_Z[0], (add, sh) => {
@@ -288,42 +405,52 @@ island(STATION_Z[0], (add, sh) => {
   sh(8, 0, 22, 6);
 }, { text: 'Begin the walk', x: 5.5, y: 8, dz: -1 });
 
-// 1 · About — home: a cottage among fields and a small grove
+// 1 · About — home: a Thai house on stilts by a canal, banana and mango trees
 island(STATION_Z[1], (add, sh) => {
-  add({ type: 0, w: 32, h: 6, x: 7, dz: -5, c: P.meadow, p: [0.62, 0.18, 2.5, 0.15], peak: [0.3, 0.2] });
-  add({ type: 3, w: 4.2, h: 3.6, x: 5, dz: -1.5, c: P.stone, extra: ['#b0674a', '#c98a6a', '#4c4a46'], mist: 0.15 });
-  add({ type: 1, w: 4.5, h: 5.5, x: 1.6, dz: -1, c: P.leafDeep, p: [0.34, 1, 0, 0], mist: 0.3 });
-  add({ type: 1, w: 6, h: 7, x: 9.5, dz: -2.2, c: P.leaf, p: [0.35, 1, 0, 0], mist: 0.3 });
-  add({ type: 1, w: 3.6, h: 4.2, x: 12.6, dz: -1.2, c: P.autumn, p: [0.33, 1, 0, 0], mist: 0.3 });
-  add({ type: 0, w: 20, h: 1.7, x: 5, dz: 1.2, c: P.heather, p: [0.55, 0.25, 5, 0] });
-  sh(6, -1, 24, 7);
-}, { text: 'About', x: 5, y: 5, dz: -1.5 });
+  add({ type: 0, w: 34, h: 5, x: 7, dz: -6, c: P.meadow, p: [0.6, 0.18, 2.5, 0.15], peak: [0.3, 0.2], mist: 0.7 });
+  add({ type: 1, w: 4.6, h: 5.6, x: 2, dz: -1.6, c: P.leafDeep, p: [0.34, 1, 0, 0], mist: 0.3, seed: 21 });
+  add({ type: 5, w: 6, h: 5.6, x: 6.8, dz: -1.2, c: P.teak, extra: ['#8e4f38', '#a8664c', '#4a3a2e'], mist: 0.1, seed: 3 });
+  add({ type: 1, w: 3.4, h: 4.6, x: 11.4, dz: -1.6, c: P.leaf, p: [0.33, 1, 0, 0], mist: 0.3, seed: 22 });
+  add({ type: 1, w: 2.6, h: 3.4, x: 13.6, dz: -0.9, c: P.autumn, p: [0.32, 1, 0, 0], mist: 0.3, seed: 23 });
+  add({ type: 0, w: 26, h: 0.8, x: 7, dz: 0.6, c: P.lake, p: [0.7, 0.06, 2, 0], mist: 0 });
+  add({ type: 0, w: 14, h: 1.2, x: 1.5, dz: 1.3, c: P.reed, p: [0.55, 0.28, 9, 0] });
+  sh(7, -1, 24, 7);
+}, { text: 'Home, Bangkok', x: 6.8, y: 6.4, dz: -1.2 });
 
-// 2 · Experience — a bridge below a mountain: the long climb, the connections made
+// 2 · Experience, Thai Life — a lighthouse on a headland: protection, and watching for risk
 island(STATION_Z[2], (add, sh) => {
-  add({ type: 0, w: 42, h: 11, x: 9, dz: -9, c: P.slate, p: [0.3, 0.12, 2.5, 0.55], peak: [0.6, 0.16], mist: 0.8 });
-  add({ type: 0, w: 36, h: 3.2, x: 7, dz: -3, c: P.moor, p: [0.6, 0.18, 3.5, 0.1], peak: [0.25, 0.2] });
-  add({ type: 4, w: 16, h: 3.4, x: 8, dz: -1.5, c: P.stone, p: [0.82, 7, 0.62, 0], mist: 0.4 });
-  add({ type: 0, w: 14, h: 1.4, x: 2, dz: 1, c: P.heather, p: [0.6, 0.25, 6, 0] });
-  add({ type: 1, w: 2.6, h: 3, x: 16.5, dz: 0.5, c: P.leafDeep, p: [0.33, 1, 0, 0], mist: 0.3 });
-  sh(8, -2, 30, 7);
-}, { text: 'Experience', x: 11, y: 10.5, dz: -9 });
+  add({ type: 0, w: 44, h: 0.9, x: 7, dz: -3, c: P.sea, p: [0.75, 0.05, 2, 0], mist: 0 });
+  add({ type: 0, w: 20, h: 3.4, x: 11, dz: -1.5, c: P.moor, p: [0.55, 0.12, 2.6, 0.25], peak: [0.42, 0.25], mist: 0.5 });
+  add({ type: 6, w: 2.7, h: 7, x: 10.4, y: 2.2, dz: -1.4, c: P.chalk, extra: ['#a5543a', '#b86a50', '#4f4e4c'], mist: 0, seed: 4 });
+  add({ type: 2, w: 3.2, h: 3, x: 10.4, y: 6.4, dz: -1.3, c: P.glow, opacity: 0.8, mist: 0, seed: 9 });
+  add({ type: 2, w: 16, h: 2.6, x: 3.2, y: 6.6, dz: -1.35, c: P.glow, opacity: 0.38, mist: 0, seed: 10 });
+  add({ type: 0, w: 12, h: 1.4, x: 15.5, dz: 0.6, c: P.heather, p: [0.6, 0.25, 6, 0] });
+  sh(10, -1, 22, 6);
+}, { text: 'Thai Life Insurance', x: 10.4, y: 9.8, dz: -1.4 });
 
-// 3 · Projects — a small hamlet of things built, with an orchard
+// 3 · Experience, UOB — terraced paddies stepping up a hill: wealth that grows by steps
 island(STATION_Z[3], (add, sh) => {
+  add({ type: 0, w: 46, h: 8, x: 10, dz: -12, c: P.distant, p: [0.5, 0.2, 2, 0.3], peak: [0.6, 0.2], mist: 0.8, opacity: 0.8 });
+  add({ type: 7, w: 30, h: 7, x: 9, dz: -4, c: P.paddy, p: [0.55, 0.1, 2.2, 0.35], peak: [0.55, 0.25], x4: [11, 0.5, 5, 0], mist: 0.5 });
+  add({ type: 7, w: 22, h: 3.2, x: 6, dz: -1, c: P.paddyGold, p: [0.6, 0.12, 3, 0.15], peak: [0.4, 0.3], x4: [6, 0.35, 6, 0], mist: 0.4, seed: 7 });
+  add({ type: 1, w: 3, h: 4.4, x: 15.5, dz: -0.8, c: P.leafDeep, p: [0.32, 1, 0, 0], mist: 0.3, seed: 31 });
+  sh(9, -1, 26, 7);
+}, { text: 'UOB', x: 10, y: 8, dz: -4 });
+
+// 4 · Projects — a windmill: tools that keep working on their own, with a cottage and orchard
+island(STATION_Z[4], (add, sh) => {
   add({ type: 0, w: 34, h: 5, x: 8, dz: -6, c: P.meadow, p: [0.55, 0.2, 2.4, 0.2], peak: [0.7, 0.2] });
-  add({ type: 3, w: 3.6, h: 3.1, x: 3.5, dz: -1.2, c: P.stone, extra: ['#8f7a6a', '#a8927f', '#4c4a46'], mist: 0.15, seed: 2 });
-  add({ type: 3, w: 4.6, h: 3.9, x: 8.2, dz: -2, c: P.stone, extra: ['#b0674a', '#c98a6a', '#4c4a46'], mist: 0.15, seed: 5 });
-  add({ type: 3, w: 3.2, h: 2.8, x: 12.4, dz: -0.8, c: P.stone, extra: ['#6f7a86', '#8a94a0', '#4c4a46'], mist: 0.15, seed: 8 });
-  add({ type: 1, w: 3.2, h: 4, x: 0.5, dz: -0.6, c: P.leaf, p: [0.33, 1, 0, 0], mist: 0.3, seed: 11 });
-  add({ type: 1, w: 2.8, h: 3.4, x: 15.2, dz: -0.4, c: P.autumn, p: [0.32, 1, 0, 0], mist: 0.3, seed: 12 });
-  add({ type: 1, w: 2.6, h: 3.2, x: 17.4, dz: -1, c: P.leafDeep, p: [0.32, 1, 0, 0], mist: 0.3, seed: 13 });
+  add({ type: 8, w: 7.4, h: 8.5, x: 8.4, dz: -2, c: P.chalk, extra: ['#5d5a55', '#6f6b66', '#6a5848'], mist: 0.1, seed: 1 });
+  add({ type: 3, w: 3.6, h: 3.1, x: 3.4, dz: -1.2, c: P.stone, extra: ['#b0674a', '#c98a6a', '#4c4a46'], mist: 0.15, seed: 2 });
+  add({ type: 1, w: 3.2, h: 4, x: 0.4, dz: -0.6, c: P.leaf, p: [0.33, 1, 0, 0], mist: 0.3, seed: 11 });
+  add({ type: 1, w: 2.8, h: 3.4, x: 13.6, dz: -0.4, c: P.autumn, p: [0.32, 1, 0, 0], mist: 0.3, seed: 12 });
+  add({ type: 1, w: 2.6, h: 3.2, x: 16, dz: -1, c: P.leafDeep, p: [0.32, 1, 0, 0], mist: 0.3, seed: 13 });
   add({ type: 0, w: 22, h: 1.4, x: 7, dz: 1, c: P.reed, p: [0.55, 0.25, 6, 0] });
   sh(8, -1, 26, 7);
-}, { text: 'Projects', x: 8.2, y: 5, dz: -2 });
+}, { text: 'Projects', x: 8.4, y: 9.2, dz: -2 });
 
-// 4 · Skills — a wood of many different trees
-island(STATION_Z[4], (add, sh) => {
+// 5 · Skills — a wood of many different trees
+island(STATION_Z[5], (add, sh) => {
   const trees = [
     [1.5, -1, 3.4, 4.6, P.leafDeep], [4.5, -2.4, 4.6, 6.4, P.leaf], [7.6, -1.6, 3.6, 5, P.autumn],
     [10.3, -2.8, 5, 7, P.leafDeep], [13.4, -1.4, 3.2, 4.2, P.leaf], [16, -2.2, 3.8, 5.4, P.autumn],
@@ -333,28 +460,30 @@ island(STATION_Z[4], (add, sh) => {
   sh(9, -1, 28, 7);
 }, { text: 'Skills', x: 10.3, y: 8, dz: -2.8 });
 
-// 5 · Education — a still lake with reeds and far hills
-island(STATION_Z[5], (add, sh) => {
-  add({ type: 0, w: 44, h: 6, x: 8, dz: -10, c: P.distant, p: [0.5, 0.2, 2, 0.25], peak: [0.35, 0.18], mist: 0.8 });
-  add({ type: 0, w: 30, h: 0.9, x: 7, dz: -1, c: P.lake, p: [0.75, 0.05, 2, 0], mist: 0 });
-  add({ type: 0, w: 24, h: 1.6, x: 6, dz: 1, c: P.reed, p: [0.5, 0.3, 9, 0] });
-  add({ type: 1, w: 2.6, h: 7.5, x: 13, dz: -0.5, c: P.leafDeep, p: [0.3, 1, 0, 0], mist: 0.2 });
-  add({ type: 1, w: 2.2, h: 6.2, x: 15, dz: -0.8, c: P.leaf, p: [0.3, 1, 0, 0], mist: 0.2 });
-  sh(8, 0, 28, 6);
-}, { text: 'Education', x: 7, y: 5, dz: -1 });
-
-// 6 · Contact — open sky, a lone tree, the path ahead
+// 6 · Education — Kasetsart: flat rice paddies, a wooden farmhouse, sugar palms
 island(STATION_Z[6], (add, sh) => {
+  add({ type: 0, w: 46, h: 5, x: 8, dz: -12, c: P.distant, p: [0.45, 0.2, 2, 0.2], peak: [0.35, 0.18], mist: 0.8 });
+  add({ type: 7, w: 34, h: 1.8, x: 8, dz: -1, c: P.paddy, p: [0.7, 0.04, 2, 0], x4: [7, 0.08, 3, 0], mist: 0.2, seed: 41 });
+  add({ type: 5, w: 4.2, h: 3.9, x: 12.4, y: 0.4, dz: -2.4, c: P.teak, extra: ['#7a6450', '#8f7860', '#45382c'], mist: 0.1, seed: 6 });
+  add({ type: 1, w: 2.2, h: 7.5, x: 4.4, dz: -1.6, c: P.leafDeep, p: [0.27, 1, 0, 0], mist: 0.15, seed: 42 });
+  add({ type: 1, w: 2, h: 6.6, x: 6.2, dz: -2, c: P.leaf, p: [0.26, 1, 0, 0], mist: 0.15, seed: 43 });
+  add({ type: 1, w: 1.9, h: 7.2, x: 16.4, dz: -1.8, c: P.leafDeep, p: [0.26, 1, 0, 0], mist: 0.15, seed: 44 });
+  sh(9, 0, 30, 6);
+}, { text: 'Kasetsart University', x: 12.4, y: 5.4, dz: -2.4 });
+
+// 7 · Contact — open sky, a lone tree, and a garden gate left open
+island(STATION_Z[7], (add, sh) => {
   add({ type: 2, w: 46, h: 20, x: 8, y: 3, dz: -18, c: P.sky, opacity: 0.9, mist: 0 });
   add({ type: 2, w: 30, h: 12, x: -4, y: 6, dz: -22, c: P.sky, opacity: 0.7, mist: 0 });
   add({ type: 0, w: 40, h: 4, x: 5, dz: -6, c: P.distant, p: [0.45, 0.2, 2.4, 0.15], peak: [0.7, 0.2] });
-  add({ type: 0, w: 20, h: 1.8, x: 4, dz: 0, c: P.meadow, p: [0.55, 0.15, 4, 0] });
-  add({ type: 1, w: 6, h: 7.5, x: 9, dz: -0.6, c: P.leaf, p: [0.35, 1, 0, 0], mist: 0.25 });
+  add({ type: 0, w: 20, h: 1.8, x: 4, dz: -0.5, c: P.meadow, p: [0.55, 0.15, 4, 0] });
+  add({ type: 1, w: 6, h: 7.5, x: 9, dz: -1.2, c: P.leaf, p: [0.35, 1, 0, 0], mist: 0.25 });
+  add({ type: 9, w: 9, h: 2.2, x: 4.6, dz: 1.2, c: P.timber, extra: ['#8b7a66', '#8b7a66', '#5a4d40'], mist: 0, seed: 5 });
   sh(6, 0, 20, 5);
-}, { text: 'Say hello', x: 9, y: 8, dz: -0.6 });
+}, { text: 'Come in', x: 4.6, y: 2.9, dz: 1.2 });
 
 // Clouds high up along the way
-for (let i = 0; i < 11; i++) {
+for (let i = 0; i < 13; i++) {
   const z = -30 - i * 30 - Math.random() * 10;
   island(z, (add) => {
     add({ type: 2, w: 22 + Math.random() * 14, h: 8 + Math.random() * 4, x: -6 + Math.random() * 24, y: 7 + Math.random() * 4, dz: -20, c: P.sky, opacity: 0.45, mist: 0 });
@@ -362,7 +491,7 @@ for (let i = 0; i < 11; i++) {
 }
 
 // Drifting mist banks low to the ground, between the stations
-for (let i = 0; i < 17; i++) {
+for (let i = 0; i < 20; i++) {
   const z = -8 - i * 20 - Math.random() * 8;
   const g = new THREE.Group();
   const mat = paint(g, { type: 2, w: 34 + Math.random() * 20, h: 7, x: -4 + Math.random() * 18, y: -1.5, z, c: P.mist, opacity: 0.85, mist: 0 });
@@ -438,6 +567,7 @@ function frame() {
       it.label.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${((1 - v.y) / 2) * innerHeight}px)`;
     }
   }
+  for (const m of timed) m.uniforms.uTime.value = reduceMotion ? 0 : time;
   for (const m of mists) {
     m.mesh.position.x = m.x0 + Math.sin(time * 0.05 + m.x0) * 4 + time * m.speed;
     const d = camera.position.z - m.mesh.position.z;
