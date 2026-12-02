@@ -530,16 +530,11 @@ const P = {
 // Each station is one resume section. Camera stops ~18 units before it.
 const STATION_Z = [-20, -70, -120, -170, -220, -270, -320, -370];
 
-// 0 · Hero — one old tree on a meadow, soft hills far behind
+// 0 · Hero — a painted old tree on a meadow, hills fading behind
 island(STATION_Z[0], (add, sh) => {
-  add({ type: 0, w: 48, h: 7, x: 6, dz: -16, c: P.distant, p: [0.55, 0.2, 2.2, 0.25], peak: [0.62, 0.18], opacity: 0.75 });
-  add({ type: 0, w: 24, h: 2.6, x: 7, dz: 0, c: P.meadow, p: [0.6, 0.2, 4, 0.1], peak: [0.6, 0.2] });
-  add({ type: 1, w: 7.5, h: 8.5, x: 8.5, dz: -1, c: P.leaf, p: [0.35, 1, 0, 0], mist: 0.25 });
-  add({ type: 1, w: 3, h: 3.2, x: 13.2, dz: 0.4, c: P.leafDeep, p: [0.33, 0, 0, 0], mist: 0.3 });
-  add({ type: 1, w: 2.2, h: 2.3, x: 15, dz: 0.8, c: P.autumn, p: [0.32, 0, 0, 0], mist: 0.3 });
-  add({ type: 0, w: 11, h: 1.3, x: 4, dz: 1.5, c: P.heather, p: [0.6, 0.25, 6, 0] });
-  sh(8, 0, 22, 6);
-}, { text: 'Begin the walk', x: 5.5, y: 8, dz: -1 });
+  add.picture({ src: 'img/tree.jpg', w: 15, h: 11.25, x: 9.5, y: -1.6, dz: -2, seed: 1 });
+  sh(9, 0, 18, 5);
+}, { text: 'Begin the walk', x: 15.2, y: 4.3, dz: -2 });
 
 // 1 · About — home: a Thai house on stilts by a canal, banana and mango trees
 island(STATION_Z[1], (add, sh) => {
