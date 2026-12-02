@@ -156,7 +156,7 @@ const PAINT_FRAG = /* glsl */ `
       if (blades >= sd - .0001 && blades > tower) part = lat > .5 ? 3. : 5.;
       else if (cap >= sd - .0001) part = 1.;
       else if (abs(c.x) < .022 && c.y < .1) part = 2.;
-    } else {
+    } else if (uType < 9.5) {
       // garden gate standing open between two posts, picket fence either side
       float y = uv.y;
       float posts = max(min(.016 - abs(uv.x - .41), .8 - y), min(.016 - abs(uv.x - .59), .8 - y));
@@ -176,6 +176,41 @@ const PAINT_FRAG = /* glsl */ `
       }
       sd = max(max(posts, fence), leaf);
       if (leaf >= sd - .0001 && leaf > 0.) part = 1.;
+    } else if (uType < 10.5) {
+      // Thai Life HQ: white slab tower with ribbon windows, recessed slot, sign panel, columned podium
+      float x = uv.x, y = uv.y;
+      float podium = min(min(x - .04, .96 - x), min(y, .13 - y));
+      float wing = min(min(x - .7, .93 - x), min(y, .34 - y));
+      float tower = min(min(x - .24, .76 - x), min(y, .95 - y));
+      float crown = min(min(x - .3, .7 - x), min(y - .9, .975 - y));
+      sd = max(max(podium, wing), max(tower, crown));
+      if (max(tower, crown) >= sd - .0001) {
+        if (fract(y*34.) < .38 && y > .16 && y < .93 && abs(x - .5) < .235) part = 2.;
+        if (x > .6 && x < .645 && y > .16 && y < .95) part = 3.;
+        if (x > .27 && x < .36 && y > .905 && y < .96) part = 4.;
+      } else if (wing >= sd - .0001) {
+        if (fract(y*30.) < .35 && y > .15) part = 2.;
+      } else if (y < .1 && fract(x*18.) < .28) {
+        part = 3.;
+      }
+    } else if (uType < 11.5) {
+      // UOB Plaza: slim two-faceted glass tower, top cut on a diagonal, low glass lobby
+      float x = uv.x, y = uv.y;
+      float topY = mix(.8, .985, clamp((x - .32)/.36, 0., 1.));
+      float tower = min(min(x - .32, .68 - x), min(y - .05, topY - y));
+      float lobby = min(min(x - .22, .78 - x), min(y, .075 - y));
+      sd = max(tower, lobby);
+      if (lobby >= sd - .0001 && y < .075) part = 3.;
+      if (x > .6 && x < .655 && y > topY - .055 && y < topY - .03) part = 2.;
+    } else {
+      // distant city skyline: blocks of random heights
+      float n = uP.x;
+      float cell = floor(uv.x*n);
+      float fx = fract(uv.x*n);
+      float h = .2 + .75*hash(vec2(cell, uSeed))*hash(vec2(cell*1.7, uSeed + 3.));
+      sd = h - uv.y;
+      if (fx < .05 || fx > .95) sd = min(sd, -.01);
+      sd = min(sd, min(uv.x, 1. - uv.x)*.6);
     }
     // torn edges; gentler on thin built things (posts, pickets, sails, towers)
     float thin = (uType > 4.5 && (uType < 6.5 || uType > 7.5)) ? 1. : 0.;
@@ -250,8 +285,26 @@ const PAINT_FRAG = /* glsl */ `
       else if (part > 1.5) col = uC3*.6;
       else if (part > .5) col = uC2;
       else col = mix(uC1, uC1*.86, t) * (.94 + st*.1);
-    } else if (uType > 8.5) {
+    } else if (uType > 8.5 && uType < 9.5) {
       col = part > .5 ? uC2 : mix(uC1, uC1*.85, t);
+    } else if (uType > 9.5 && uType < 10.5) {
+      vec3 white = mix(uPaper, uC1, .4) * (.95 + st*.08);
+      col = white;
+      if (part > 3.5) col = uC2;
+      else if (part > 2.5) col = mix(uC3, uPaper, .25)*.85;
+      else if (part > 1.5) col = mix(mix(uC3, uPaper, .38), uC3*.85, fbm(p*3. + s)*.8);
+      col = mix(col, col*.84, step(.5, uv.x)*.45);              // shaded right face
+      col = mix(col, col*.9, (1. - smoothstep(.0, .14, uv.y))*.5); // street shadow
+    } else if (uType > 10.5 && uType < 11.5) {
+      // glass: sky reflection brighter toward the top, right facet in shade
+      col = mix(uC2, uC1, smoothstep(.1, .95, uv.y + w1*.3));
+      col *= mix(1., .8, step(.5, uv.x));
+      col *= 1. - step(fract(uv.x*46.), .12)*.14;   // vertical mullions
+      col *= 1. - step(fract(uv.y*64.), .07)*.07;   // floor lines
+      if (part > 2.5) col = uC3*.85;
+      else if (part > 1.5) col = vec3(.76, .24, .2);
+    } else if (uType > 11.5) {
+      col *= 1. - step(fract(uv.y*38.), .3)*step(.15, fract(uv.x*uP.x*3.))*.06;
     }
     if (trunk > .5 && sd < .0) col = vec3(.36, .33, .29);
 
@@ -388,6 +441,8 @@ const P = {
   paddy: ['#a9bd6a', '#c8d27e', '#7f9a4c'],
   paddyGold: ['#c8b25c', '#d9c57a', '#9c8a45'],
   timber: ['#a8957d', '#bba88f', '#7d6c58'],
+  glass: ['#c6d3dd', '#7f98ae', '#4a5560'],
+  city: ['#b9bcc3', '#cfcfd3', '#a3a8b1'],
 };
 
 // ---------------------------------------------------------------- the journey
@@ -417,25 +472,28 @@ island(STATION_Z[1], (add, sh) => {
   sh(7, -1, 24, 7);
 }, { text: 'Home, Bangkok', x: 6.8, y: 6.4, dz: -1.2 });
 
-// 2 · Experience, Thai Life — a lighthouse on a headland: protection, and watching for risk
+// 2 · Experience, Thai Life — the Thai Life Insurance head office on Ratchadaphisek
 island(STATION_Z[2], (add, sh) => {
-  add({ type: 0, w: 44, h: 0.9, x: 7, dz: -3, c: P.sea, p: [0.75, 0.05, 2, 0], mist: 0 });
-  add({ type: 0, w: 20, h: 3.4, x: 11, dz: -1.5, c: P.moor, p: [0.55, 0.12, 2.6, 0.25], peak: [0.42, 0.25], mist: 0.5 });
-  add({ type: 6, w: 2.7, h: 7, x: 10.4, y: 2.2, dz: -1.4, c: P.chalk, extra: ['#a5543a', '#b86a50', '#4f4e4c'], mist: 0, seed: 4 });
-  add({ type: 2, w: 3.2, h: 3, x: 10.4, y: 6.4, dz: -1.3, c: P.glow, opacity: 0.8, mist: 0, seed: 9 });
-  add({ type: 2, w: 16, h: 2.6, x: 3.2, y: 6.6, dz: -1.35, c: P.glow, opacity: 0.38, mist: 0, seed: 10 });
-  add({ type: 0, w: 12, h: 1.4, x: 15.5, dz: 0.6, c: P.heather, p: [0.6, 0.25, 6, 0] });
-  sh(10, -1, 22, 6);
-}, { text: 'Thai Life Insurance', x: 10.4, y: 9.8, dz: -1.4 });
+  add({ type: 12, w: 50, h: 6.5, x: 8, dz: -14, c: P.city, p: [22, 0, 0, 0], mist: 0.8, opacity: 0.7, seed: 3 });
+  add({ type: 10, w: 7.2, h: 8.6, x: 10.2, dz: -3, c: P.chalk, extra: ['#3561a8', '#3561a8', '#5b6a79'], mist: 0.2, seed: 2 });
+  add({ type: 1, w: 3.8, h: 3.9, x: 5.4, dz: -1.6, c: P.leafDeep, p: [0.34, 1, 0, 0], mist: 0.3, seed: 51 });
+  add({ type: 1, w: 3.2, h: 3.5, x: 15, dz: -1.4, c: P.leaf, p: [0.34, 1, 0, 0], mist: 0.3, seed: 52 });
+  add({ type: 1, w: 2.4, h: 2.6, x: 7.2, dz: -0.6, c: P.leaf, p: [0.32, 1, 0, 0], mist: 0.3, seed: 53 });
+  add({ type: 0, w: 26, h: 1, x: 9, dz: 0.8, c: P.meadow, p: [0.5, 0.2, 5, 0] });
+  sh(10, -2, 20, 6);
+}, { text: 'Thai Life Insurance', x: 10.2, y: 9.2, dz: -3 });
 
-// 3 · Experience, UOB — terraced paddies stepping up a hill: wealth that grows by steps
+// 3 · Experience, UOB — UOB Plaza Bangkok, a slim glass tower above a green plaza
 island(STATION_Z[3], (add, sh) => {
-  add({ type: 0, w: 46, h: 8, x: 10, dz: -12, c: P.distant, p: [0.5, 0.2, 2, 0.3], peak: [0.6, 0.2], mist: 0.8, opacity: 0.8 });
-  add({ type: 7, w: 30, h: 7, x: 9, dz: -4, c: P.paddy, p: [0.55, 0.1, 2.2, 0.35], peak: [0.55, 0.25], x4: [11, 0.5, 5, 0], mist: 0.5 });
-  add({ type: 7, w: 22, h: 3.2, x: 6, dz: -1, c: P.paddyGold, p: [0.6, 0.12, 3, 0.15], peak: [0.4, 0.3], x4: [6, 0.35, 6, 0], mist: 0.4, seed: 7 });
-  add({ type: 1, w: 3, h: 4.4, x: 15.5, dz: -0.8, c: P.leafDeep, p: [0.32, 1, 0, 0], mist: 0.3, seed: 31 });
-  sh(9, -1, 26, 7);
-}, { text: 'UOB', x: 10, y: 8, dz: -4 });
+  add({ type: 12, w: 50, h: 7.5, x: 9, dz: -14, c: P.city, p: [26, 0, 0, 0], mist: 0.8, opacity: 0.7, seed: 9 });
+  add({ type: 11, w: 5.2, h: 9.2, x: 10.6, dz: -3, c: P.glass, mist: 0.15, seed: 4 });
+  add({ type: 0, w: 24, h: 1.3, x: 10, dz: -0.8, c: P.meadow, p: [0.55, 0.18, 4, 0] });
+  add({ type: 1, w: 3, h: 3.4, x: 6, dz: -1.2, c: P.leafDeep, p: [0.33, 1, 0, 0], mist: 0.3, seed: 61 });
+  add({ type: 1, w: 2.4, h: 2.8, x: 7.9, dz: -0.4, c: P.leaf, p: [0.32, 1, 0, 0], mist: 0.3, seed: 62 });
+  add({ type: 1, w: 2.8, h: 3.2, x: 14, dz: -1, c: P.leaf, p: [0.33, 1, 0, 0], mist: 0.3, seed: 63 });
+  add({ type: 1, w: 2.2, h: 2.6, x: 15.8, dz: -0.3, c: P.autumn, p: [0.32, 1, 0, 0], mist: 0.3, seed: 64 });
+  sh(10, -1.5, 20, 6);
+}, { text: 'UOB', x: 10.6, y: 9.8, dz: -3 });
 
 // 4 · Projects — a windmill: tools that keep working on their own, with a cottage and orchard
 island(STATION_Z[4], (add, sh) => {
