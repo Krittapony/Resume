@@ -65,7 +65,7 @@ const PAINT_FRAG = /* glsl */ `
     float w1 = fbm(p*1.3 + s) - .5;
     float w2 = fbm(p*7. + s*1.7) - .5;
 
-    float sd, trunk = 0., a, part = 0., hole = 0.;
+    float sd, trunk = 0., a, part = 0., hole = 0., wv = 1.;
     vec2 q = vec2(0.);
     if (uType < .5 || (uType > 6.5 && uType < 7.5)) {
       // silhouette that tapers at both ends, with a grassy top edge
@@ -178,24 +178,32 @@ const PAINT_FRAG = /* glsl */ `
       if (leaf >= sd - .0001 && leaf > 0.) part = 1.;
     } else if (uType < 10.5) {
       // Thai Life HQ: white slab tower with ribbon windows, recessed slot, sign panel, columned podium
-      float x = uv.x, y = uv.y;
+      // (coordinates wobble a little, like a hand-drawn line)
+      float x = uv.x + (noise(vec2(uv.y*7. + s.x, s.y)) - .5)*.014;
+      float y = uv.y + (noise(vec2(uv.x*7., s.x)) - .5)*.008;
       float podium = min(min(x - .04, .96 - x), min(y, .13 - y));
       float wing = min(min(x - .7, .93 - x), min(y, .34 - y));
       float tower = min(min(x - .24, .76 - x), min(y, .95 - y));
       float crown = min(min(x - .3, .7 - x), min(y - .9, .975 - y));
       sd = max(max(podium, wing), max(tower, crown));
       if (max(tower, crown) >= sd - .0001) {
-        if (fract(y*34.) < .38 && y > .16 && y < .93 && abs(x - .5) < .235) part = 2.;
+        float fl = floor(y*34.);
+        float th = .24 + .18*hash(vec2(fl, uSeed));            // each floor's band differs a little
+        float brk = noise(vec2(x*14., fl*3.1 + s.x));          // dry-brush breaks along a band
+        if (fract(y*34.) < th && y > .16 && y < .93 && abs(x - .5) < .222 && brk > .2) {
+          part = 2.; wv = .5 + .5*hash(vec2(fl*1.3, 7.));
+        }
         if (x > .6 && x < .645 && y > .16 && y < .95) part = 3.;
         if (x > .27 && x < .36 && y > .905 && y < .96) part = 4.;
       } else if (wing >= sd - .0001) {
-        if (fract(y*30.) < .35 && y > .15) part = 2.;
+        if (fract(y*30.) < .3 && y > .15 && noise(vec2(x*20., y*30.)) > .25) { part = 2.; wv = .6; }
       } else if (y < .1 && fract(x*18.) < .28) {
         part = 3.;
       }
     } else if (uType < 11.5) {
       // UOB Plaza: slim two-faceted glass tower, top cut on a diagonal, low glass lobby
-      float x = uv.x, y = uv.y;
+      float x = uv.x + (noise(vec2(uv.y*6. + s.x, s.y)) - .5)*.012;
+      float y = uv.y;
       float topY = mix(.8, .985, clamp((x - .32)/.36, 0., 1.));
       float tower = min(min(x - .32, .68 - x), min(y - .05, topY - y));
       float lobby = min(min(x - .22, .78 - x), min(y, .075 - y));
@@ -203,18 +211,20 @@ const PAINT_FRAG = /* glsl */ `
       if (lobby >= sd - .0001 && y < .075) part = 3.;
       if (x > .6 && x < .655 && y > topY - .055 && y < topY - .03) part = 2.;
     } else {
-      // distant city skyline: blocks of random heights
+      // distant city skyline: blocks of random heights, some stepped, loosely painted
       float n = uP.x;
       float cell = floor(uv.x*n);
       float fx = fract(uv.x*n);
       float h = .2 + .75*hash(vec2(cell, uSeed))*hash(vec2(cell*1.7, uSeed + 3.));
+      if (hash(vec2(cell, uSeed + 11.)) > .6 && fx > .25 && fx < .75) h += .07;
+      h += (noise(vec2(uv.x*40., s.x)) - .5)*.02;
       sd = h - uv.y;
-      if (fx < .05 || fx > .95) sd = min(sd, -.01);
+      if (fx < .06 || fx > .94) sd = min(sd, -.01);
       sd = min(sd, min(uv.x, 1. - uv.x)*.6);
     }
     // torn edges; gentler on thin built things (posts, pickets, sails, towers)
     float thin = (uType > 4.5 && (uType < 6.5 || uType > 7.5)) ? 1. : 0.;
-    sd += w2 * mix(.035, .007, thin);
+    sd += w2 * mix(.035, uType > 9.5 ? .014 : .007, thin);
 
     if (uType < 1.5 || uType > 2.5) {
       // painted fragments have a rough, flat bottom edge
@@ -288,23 +298,38 @@ const PAINT_FRAG = /* glsl */ `
     } else if (uType > 8.5 && uType < 9.5) {
       col = part > .5 ? uC2 : mix(uC1, uC1*.85, t);
     } else if (uType > 9.5 && uType < 10.5) {
-      vec3 white = mix(uPaper, uC1, .4) * (.95 + st*.08);
-      col = white;
-      if (part > 3.5) col = uC2;
-      else if (part > 2.5) col = mix(uC3, uPaper, .25)*.85;
-      else if (part > 1.5) col = mix(mix(uC3, uPaper, .38), uC3*.85, fbm(p*3. + s)*.8);
-      col = mix(col, col*.84, step(.5, uv.x)*.45);              // shaded right face
+      // lit face left mostly as bare paper with a faint warm wash; shaded face in a cool grey wash
+      float face = smoothstep(.47, .53, uv.x);
+      vec3 warm = mix(uPaper, vec3(.92, .86, .76), .55);
+      vec3 cool = mix(uPaper, uC3, .34);
+      col = mix(mix(uPaper, warm, (1. - uv.y)*.7), cool, face);
+      float drip = fbm(vec2(p.x*5., p.y*.6) + s);               // wet-in-wet vertical bleeding
+      col = mix(col, col*.88, smoothstep(.5, .75, drip)*.6);
+      col *= .97 + st*.05;
+      if (part > 3.5) col = mix(uC2, uC2*1.18, noise(p*8.));
+      else if (part > 2.5) col = mix(cool, uC3*.9, .55);
+      else if (part > 1.5) col = mix(col, mix(uC3, uC3*.72, fbm(p*4. + s)), .8*wv);
+      col = mix(col, col*.82, edge*.5);
       col = mix(col, col*.9, (1. - smoothstep(.0, .14, uv.y))*.5); // street shadow
     } else if (uType > 10.5 && uType < 11.5) {
-      // glass: sky reflection brighter toward the top, right facet in shade
-      col = mix(uC2, uC1, smoothstep(.1, .95, uv.y + w1*.3));
-      col *= mix(1., .8, step(.5, uv.x));
-      col *= 1. - step(fract(uv.x*46.), .12)*.14;   // vertical mullions
-      col *= 1. - step(fract(uv.y*64.), .07)*.07;   // floor lines
+      // glass painted wet-in-wet: deep blue pooling low, sky blooming high, a warm city reflection
+      float wet = fbm(vec2(p.x*2.5, p.y*.9) + s*2.);
+      col = mix(uC2, uC1, smoothstep(.15, .95, uv.y*.8 + wet*.5));
+      col = mix(col, vec3(.87, .79, .67), smoothstep(.55, .8, fbm(p*1.5 + s*4.))*(1. - smoothstep(.2, .6, uv.y))*.55);
+      col *= mix(1., .8, smoothstep(.48, .52, uv.x));
+      col = mix(col, uPaper, smoothstep(.035, .0, abs(uv.x - .385 - uv.y*.02))*.75);   // paper-white glint
+      float ml = step(fract(uv.x*40.), .1)*step(.35, noise(vec2(uv.x*40., uv.y*20.)));
+      col *= 1. - ml*.12;
+      col = mix(col, col*.8, edge*.5);
       if (part > 2.5) col = uC3*.85;
       else if (part > 1.5) col = vec3(.76, .24, .2);
     } else if (uType > 11.5) {
-      col *= 1. - step(fract(uv.y*38.), .3)*step(.15, fract(uv.x*uP.x*3.))*.06;
+      float cell = floor(uv.x*uP.x);
+      col = mix(uC1, uC2, hash(vec2(cell, 2.)));
+      col = mix(col, uC3, hash(vec2(cell, 5.))*.5);
+      col *= .92 + fbm(vec2(p.x*3., p.y*.5) + s)*.14;
+      col = mix(col, uPaper, (1. - smoothstep(0., .6, uv.y))*.5);
+      a *= .4 + .5*hash(vec2(cell, 9.));
     }
     if (trunk > .5 && sd < .0) col = vec3(.36, .33, .29);
 
@@ -404,6 +429,7 @@ function island(z, build, label) {
   const g = new THREE.Group();
   const mats = [];
   const add = (o) => { mats.push(paint(g, { ...o, z: z + (o.dz ?? 0) })); };
+  add.picture = (o) => { mats.push(picture(g, { ...o, z: z + (o.dz ?? 0) })); };
   const sh = (x, dz, w, d) => { mats.push(shadow(g, x, z + dz, w, d)); };
   build(add, sh);
   scene.add(g);
@@ -417,6 +443,60 @@ function island(z, build, label) {
     it.anchor = new THREE.Vector3(label.x, label.y, z + (label.dz ?? 0));
   }
   islands.push(it);
+}
+
+
+// Painted illustrations (images). Paper-white becomes transparent so the painting
+// sits on the page like a real watercolour; it dissolves in and out like the rest.
+const PICTURE_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uReveal, uFar, uSeed;
+  uniform vec3 uPaper;
+  uniform vec2 uSize;
+  varying vec2 vUv; varying float vDepth;
+  ${NOISE}
+  void main(){
+    vec3 c = texture2D(uMap, vUv).rgb;
+    float white = min(min(c.r, c.g), c.b);
+    float a = 1. - smoothstep(.84, .965, white);
+    float border = min(min(vUv.x, 1. - vUv.x), min(vUv.y, 1. - vUv.y));
+    a *= smoothstep(0., .05, border);
+    vec2 p = vUv * uSize * .25;
+    float fog = smoothstep(10., uFar, vDepth);
+    c = mix(c, uPaper, fog*.8);
+    a *= 1. - smoothstep(uFar*.8, uFar, vDepth);
+    a *= smoothstep(1.2, 5., vDepth);
+    float dn = fbm(p*1.4 + uSeed*5.);
+    float th = 1. - uReveal*1.3;
+    a *= smoothstep(th, th + .07, dn);
+    if (a < .003) discard;
+    gl_FragColor = vec4(c, a);
+  }
+`;
+const loader = new THREE.TextureLoader();
+function picture(group, o) {
+  const tex = loader.load(o.src);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const geo = new THREE.PlaneGeometry(o.w, o.h);
+  geo.translate(0, o.h / 2, 0);
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: VERT,
+    fragmentShader: PICTURE_FRAG,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uMap: { value: tex },
+      uReveal: { value: 0 },
+      uFar: { value: FAR },
+      uSeed: { value: o.seed ?? 1 },
+      uPaper: { value: PAPER },
+      uSize: { value: new THREE.Vector2(o.w, o.h) },
+    },
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(o.x, o.y ?? 0, o.z);
+  group.add(m);
+  return mat;
 }
 
 // ---------------------------------------------------------------- palettes
@@ -442,7 +522,8 @@ const P = {
   paddyGold: ['#c8b25c', '#d9c57a', '#9c8a45'],
   timber: ['#a8957d', '#bba88f', '#7d6c58'],
   glass: ['#c6d3dd', '#7f98ae', '#4a5560'],
-  city: ['#b9bcc3', '#cfcfd3', '#a3a8b1'],
+  city: ['#b4bbc6', '#cdd0d6', '#9aa3b1'],
+  street: ['#d6cbb6', '#e4dbc9', '#b7a98f'],
 };
 
 // ---------------------------------------------------------------- the journey
@@ -472,28 +553,17 @@ island(STATION_Z[1], (add, sh) => {
   sh(7, -1, 24, 7);
 }, { text: 'Home, Bangkok', x: 6.8, y: 6.4, dz: -1.2 });
 
-// 2 · Experience, Thai Life — the Thai Life Insurance head office on Ratchadaphisek
+// 2 · Experience, Thai Life — a watercolour of the Thai Life Insurance head office, Ratchadaphisek
 island(STATION_Z[2], (add, sh) => {
-  add({ type: 12, w: 50, h: 6.5, x: 8, dz: -14, c: P.city, p: [22, 0, 0, 0], mist: 0.8, opacity: 0.7, seed: 3 });
-  add({ type: 10, w: 7.2, h: 8.6, x: 10.2, dz: -3, c: P.chalk, extra: ['#3561a8', '#3561a8', '#5b6a79'], mist: 0.2, seed: 2 });
-  add({ type: 1, w: 3.8, h: 3.9, x: 5.4, dz: -1.6, c: P.leafDeep, p: [0.34, 1, 0, 0], mist: 0.3, seed: 51 });
-  add({ type: 1, w: 3.2, h: 3.5, x: 15, dz: -1.4, c: P.leaf, p: [0.34, 1, 0, 0], mist: 0.3, seed: 52 });
-  add({ type: 1, w: 2.4, h: 2.6, x: 7.2, dz: -0.6, c: P.leaf, p: [0.32, 1, 0, 0], mist: 0.3, seed: 53 });
-  add({ type: 0, w: 26, h: 1, x: 9, dz: 0.8, c: P.meadow, p: [0.5, 0.2, 5, 0] });
-  sh(10, -2, 20, 6);
-}, { text: 'Thai Life Insurance', x: 10.2, y: 9.2, dz: -3 });
+  add.picture({ src: 'img/thailife.jpg', w: 8.3, h: 11, x: 10.4, y: -1.7, dz: -3, seed: 2 });
+  sh(10.4, -2, 14, 5);
+}, { text: 'Thai Life Insurance', x: 10.4, y: 9.5, dz: -3 });
 
-// 3 · Experience, UOB — UOB Plaza Bangkok, a slim glass tower above a green plaza
+// 3 · Experience, UOB — a watercolour of UOB Plaza Bangkok, Sukhumvit
 island(STATION_Z[3], (add, sh) => {
-  add({ type: 12, w: 50, h: 7.5, x: 9, dz: -14, c: P.city, p: [26, 0, 0, 0], mist: 0.8, opacity: 0.7, seed: 9 });
-  add({ type: 11, w: 5.2, h: 9.2, x: 10.6, dz: -3, c: P.glass, mist: 0.15, seed: 4 });
-  add({ type: 0, w: 24, h: 1.3, x: 10, dz: -0.8, c: P.meadow, p: [0.55, 0.18, 4, 0] });
-  add({ type: 1, w: 3, h: 3.4, x: 6, dz: -1.2, c: P.leafDeep, p: [0.33, 1, 0, 0], mist: 0.3, seed: 61 });
-  add({ type: 1, w: 2.4, h: 2.8, x: 7.9, dz: -0.4, c: P.leaf, p: [0.32, 1, 0, 0], mist: 0.3, seed: 62 });
-  add({ type: 1, w: 2.8, h: 3.2, x: 14, dz: -1, c: P.leaf, p: [0.33, 1, 0, 0], mist: 0.3, seed: 63 });
-  add({ type: 1, w: 2.2, h: 2.6, x: 15.8, dz: -0.3, c: P.autumn, p: [0.32, 1, 0, 0], mist: 0.3, seed: 64 });
-  sh(10, -1.5, 20, 6);
-}, { text: 'UOB', x: 10.6, y: 9.8, dz: -3 });
+  add.picture({ src: 'img/uob.jpg', w: 8.3, h: 11, x: 10.6, y: -1.9, dz: -3, seed: 4 });
+  sh(10.6, -2, 14, 5);
+}, { text: 'UOB', x: 11.4, y: 9.4, dz: -3 });
 
 // 4 · Projects — a windmill: tools that keep working on their own, with a cottage and orchard
 island(STATION_Z[4], (add, sh) => {
