@@ -1,28 +1,190 @@
-<!DOCTYPE html>
-<html lang="th">
+<!doctype html>
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ประสบการณ์ของฉัน | My Experience</title>
-    <link rel="stylesheet" href="styles.css">
-    <link href="https://fonts.googleapis.com/css2?family=Mali:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Krittaporn Tomano — QA Engineer</title>
+  <meta name="description" content="Krittaporn Tomano, QA Engineer for core insurance and financial systems. 3+ years testing life insurance policy servicing on InsureMO, and building AI-assisted testing tools." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Hanken+Grotesk:wght@300;400;500&family=Noto+Serif+Thai:wght@300;400&family=IBM+Plex+Sans+Thai:wght@300;400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
 </head>
 <body>
-    <header>
-        <nav>
-            <ul class="navbar">
-                <li><a href="work.html">ประวัติการทำงาน</a></li>
-                <li><a href="skills.html">ทักษะและเครื่องมือ</a></li>
-                <li><a href="contact.html">ข้อมูลติดต่อ</a></li>
-            </ul>
-        </nav>
-    </header>
-    <main>
-        <section class="work-experience">
-            <center><h2>ยินดีต้อนรับ😺!</h2>
-            <p>ขอบคุณที่สนใจ Profile ของผม! สามารถดูรายละเอียดและประสบการณ์การทำงานโดยเลือกเมนูด้านบน ❤️</p></center>
-        </section>
-    </main>
+
+  <canvas id="world" aria-hidden="true"></canvas>
+  <div class="veil" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+  <div id="labels" aria-hidden="true"></div>
+  <div class="loader" aria-hidden="true"><span>Loading</span></div>
+
+  <header class="topbar">
+    <a class="mark" href="#top">Krittaporn Tomano</a>
+    <nav>
+      <a href="#about">About</a>
+      <a href="#experience">Experience</a>
+      <a href="#projects">Projects</a>
+      <a href="#skills">Skills</a>
+      <a href="#education">Education</a>
+    </nav>
+    <div class="actions">
+      <a href="#contact">Contact</a>
+      <button class="cta" onclick="window.print()">Download PDF</button>
+    </div>
+  </header>
+
+  <main class="column" id="top">
+
+    <!-- 0 · Hero -->
+    <section class="stage" data-station="0">
+      <p class="f eyebrow">Resume, 2026</p>
+      <h1 class="f">Krittaporn Tomano</h1>
+      <p class="f role"><em>QA Engineer</em></p>
+      <p class="f verse">Three years testing core insurance</p>
+      <p class="f verse">and financial systems,</p>
+      <p class="f verse">and building AI tools that help the team test them.</p>
+      <a class="f scroll" href="#about">Scroll to explore</a>
+    </section>
+
+    <!-- 1 · About -->
+    <section class="stage" id="about" data-station="1">
+      <p class="f eyebrow">About</p>
+      <p class="f verse">I specialise in life insurance policy servicing</p>
+      <p class="f verse">on the InsureMO platform,</p>
+      <p class="f verse">where the details live in the calculations.</p>
+      <p class="f note lead">Policy loan interest, Account Value, Cash Value, Non-Forfeiture Options, watermark and surrender charges. I also use AI to automate requirement analysis and to build internal testing tools.</p>
+      <dl class="f facts">
+        <div><dt>Based in</dt><dd>Lak Si, Bangkok</dd></div>
+        <div><dt>Experience</dt><dd>3+ years in software testing</dd></div>
+        <div><dt>Focus</dt><dd>Core insurance &amp; financial systems</dd></div>
+      </dl>
+    </section>
+
+    <!-- 2 · Experience -->
+    <section class="stage" id="experience" data-station="2">
+      <p class="f eyebrow">Experience</p>
+
+      <article class="job">
+        <p class="f when">Jan 2025 — Present</p>
+        <h3 class="f">Software Tester</h3>
+        <p class="f org">Bright Expert · Client: Thai Life Insurance</p>
+        <p class="f project">Core Insurance System Modernization (InsureMO), Customer Service and Life Office modules</p>
+        <p class="f note">Tested end-to-end policy servicing for traditional and Investment-Linked (ILP) life products: Policy Loan, Partial Withdrawal, Surrender, Top-up, Sum Assured changes, Rider deletion, Reinstatement, Freelook, Void Policy and customer maintenance.</p>
+        <p class="f note">Validated complex financial calculations against BSD specifications: loan interest accrual, AV interest, Cash Value, COI, premium charge, watermark, average-cost surrender charge, Negative AV and pro-rate premium refund.</p>
+        <p class="f note">Tested Non-Forfeiture Options (APL, ETI, RPU), lapse and reinstatement, and Billing &amp; Collection flows across integrated systems.</p>
+        <p class="f note">Found calculation defects caused by rounding, day-count conventions and formula interpretation, and reverse-engineered undocumented business rules from test results.</p>
+        <p class="f note">Ran SIT, UAT, Regression and E2E testing across major releases, and managed the defect life cycle in Jira with offshore developers and BAs.</p>
+        <p class="f tools">Jira · Excel · Ubuntu · Claude AI</p>
+      </article>
+
+      <article class="job">
+        <p class="f when">Aug 2023 — Dec 2024</p>
+        <h3 class="f">Software Tester</h3>
+        <p class="f org">Apar Technologies · Client: UOB</p>
+        <p class="f project">Wealth Management System (WMS), RIMS, FundConnext</p>
+        <p class="f note">Tested the investment and mutual funds system: Subscription, Switching, Redemption, Top-up, Recurring and Cancellation.</p>
+        <p class="f note">Validated tax-deductible and regular fund investment conditions and backend calculation processes.</p>
+        <p class="f note">Designed and ran UAT, Regression and E2E test cases from English documentation, and tracked defects in Jira with developers in Singapore.</p>
+        <p class="f tools">Jira · Excel · Postman · AS400</p>
+      </article>
+
+      <article class="job">
+        <p class="f when">Nov 2022 — Mar 2023</p>
+        <h3 class="f">Programmer Trainee</h3>
+        <p class="f org">Digital Mind</p>
+        <p class="f note">Designed and built a quotation system (create, edit, delete) with Vue 3, Vite and Tailwind CSS.</p>
+      </article>
+    </section>
+
+    <!-- 3 · Projects -->
+    <section class="stage" id="projects" data-station="3">
+      <p class="f eyebrow">Projects</p>
+      <p class="f verse">Tools I built with AI</p>
+      <p class="f verse">to make testing faster and more certain.</p>
+
+      <article class="job">
+        <h3 class="f">NFO Flow Simulator</h3>
+        <p class="f org">HTML · JavaScript · Claude AI</p>
+        <p class="f note">Interactive simulators for APL, ETI and RPU, built on a real product Cash Value table. Models yearly loan against Cash Value and the ETI/RPU decision logic in a live decision tree. Adopted by the testing team.</p>
+      </article>
+
+      <article class="job">
+        <h3 class="f">CS Knowledge Hub</h3>
+        <p class="f org">Next.js 15 · TypeScript · Supabase · Vercel · Claude AI</p>
+        <p class="f note">Replaced the team's Excel-based calculation workflow. Turns insurance formulas (surrender charge, premium charge, pro-rate refund, rounding rules) into configurable calculators with per-product rate tables and in-app formula editing, plus a searchable knowledge base of Customer Service business rules.</p>
+      </article>
+
+      <article class="job">
+        <h3 class="f">BSD Knowledge Base</h3>
+        <p class="f org">Claude Code · Prompt Engineering</p>
+        <p class="f note">An AI workflow that extracted about 124 active Customer Service requirements from Business Specification Documents into a structured knowledge base, using a two-cycle extract-and-verify routine.</p>
+      </article>
+
+      <article class="job">
+        <h3 class="f">Jira Defect Reporting Automation</h3>
+        <p class="f org">Atlassian MCP · Claude AI · Python</p>
+        <p class="f note">Connects AI to Jira to query defects by status with JQL and produce formatted Excel defect reports automatically.</p>
+      </article>
+
+      <article class="job">
+        <h3 class="f">Debt Manager</h3>
+        <p class="f org">Google Apps Script · Google Sheets</p>
+        <p class="f note">A lending management app, built and sold, with interest tracking, a 5-tier borrower risk system and a write-off flow. Full requirements and a 30+ item test checklist.</p>
+      </article>
+    </section>
+
+    <!-- 4 · Skills -->
+    <section class="stage" id="skills" data-station="4">
+      <p class="f eyebrow">Skills</p>
+      <p class="f verse">Insurance calculations, test design,</p>
+      <p class="f verse">and AI-assisted testing.</p>
+      <p class="f sub">Insurance calculations</p>
+      <p class="f note">Policy Loan Interest · AV Interest · Cash Value · COI · Premium Charge · Watermark · Average-cost Surrender Charge · Negative AV · Partial Withdrawal · Pro-rate Refund</p>
+      <p class="f sub">Insurance domain</p>
+      <p class="f note">Core Insurance (InsureMO) · ILP and Traditional Life · Policy Servicing · Non-Forfeiture Options (APL/ETI/RPU) · Reinstatement · Billing &amp; Collection · BSD Analysis</p>
+      <p class="f sub">Financial domain</p>
+      <p class="f note">Mutual Funds · Wealth Management · Tax-deductible Funds</p>
+      <p class="f sub">Testing</p>
+      <p class="f note">Test Case &amp; Scenario Design · SIT · UAT · Regression · E2E · Functional · API Testing (Postman) · Defect Management (Jira) · Production Support</p>
+      <p class="f sub">AI &amp; technical</p>
+      <p class="f note">AI-Assisted Testing (Claude, Prompt Engineering, MCP) · Next.js · TypeScript · Supabase · Swift (basic) · Advanced Excel</p>
+    </section>
+
+    <!-- 5 · Education -->
+    <section class="stage" id="education" data-station="5">
+      <p class="f eyebrow">Education</p>
+      <article class="job">
+        <p class="f when">2023</p>
+        <h3 class="f">Bachelor of Science in Information Technology</h3>
+        <p class="f org">Kasetsart University</p>
+      </article>
+    </section>
+
+    <!-- 6 · Contact -->
+    <section class="stage stage--end" id="contact" data-station="6">
+      <p class="f eyebrow">Contact</p>
+      <h2 class="f">Let’s walk<br />a little further,<br /><em>together.</em></h2>
+      <p class="f note">I would be glad to hear from you.</p>
+      <p class="f"><a class="cta cta--line" href="mailto:krittaporn.03work@gmail.com">krittaporn.03work@gmail.com</a></p>
+      <p class="f links">
+        <a href="tel:+66851538975">(+66) 85-153-8975</a>
+        <a href="https://github.com/krittapony">GitHub</a>
+      </p>
+      <p class="f fine">Lak Si, Bangkok 10210 · © 2026 Krittaporn Tomano</p>
+    </section>
+
+  </main>
+
+  <svg class="ring" viewBox="0 0 44 44" aria-hidden="true">
+    <circle class="off" cx="22" cy="22" r="20" />
+    <circle class="on" cx="22" cy="22" r="20" />
+    <circle class="dot" cx="22" cy="22" r="2" />
+  </svg>
+
+  <script src="focus.js"></script>
+  <script type="module" src="world.js"></script>
 </body>
 </html>
